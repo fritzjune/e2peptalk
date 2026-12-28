@@ -26,6 +26,8 @@ export const listProducts = cache(async (): Promise<Product[]> => {
     if (error) throw new Error(`Could not load products: ${error.message}`);
     products = data as Product[];
   }
+  // Unavailable products are hidden everywhere, previews included.
+  products = products.filter((p) => p.sale_status !== 'unavailable');
   return testProductEnabled && !hasSupabase ? [...products, testProduct] : products;
 });
 

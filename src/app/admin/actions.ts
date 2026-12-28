@@ -4,7 +4,10 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/auth';
 import { contentSchema } from '@/lib/content';
+import { missingRequirements } from '@/lib/eligibility';
 import { hasSupabase } from '@/lib/env';
+import { notifyOrder } from '@/lib/notify';
+import { orderById } from '@/lib/orders';
 import { rateLimited } from '@/lib/rate-limit';
 import { userClient } from '@/lib/supabase/server';
 import { detectFile } from '@/lib/upload';
@@ -57,6 +60,15 @@ const productSchema = z.object({
   sort_order: z.coerce.number().int(),
   art_key: z.string().max(30),
   status: z.enum(['draft', 'published', 'archived']),
+  sale_status: z.enum(['approved', 'pending', 'restricted', 'unavailable']),
+  product_class: z.enum(['unclassified', 'cosmetic', 'supplement', 'merchandise', 'prescription', 'injectable', 'research']),
+  net_content: z.string().max(120),
+  packaging: z.string().max(200),
+  manufacturer: z.string().max(200),
+  fda_reference: z.string().max(120),
+  intended_use: z.string().max(500),
+  ingredient_highlights: z.string().max(500),
+  warnings: z.string().max(2000),
 });
 const flags = ['identity_verified', 'documentation_verified', 'regulatory_verified', 'promotion_permitted', 'purchase_permitted'] as const;
 
@@ -76,6 +88,10 @@ export async function saveProduct(form: FormData) {
     featured: form.get('featured') === 'on',
     price_centavos: price && Number(price) > 0 ? Math.round(Number(price) * 100) : null,
   };
+  if (row.sale_status === 'approved') {
+    const missing = missingRequirements(row);
+    if (missing.length) back(path, 'error', `Cannot approve yet. Missing: ${missing.join('; ')}.`);
+  }
   const result = id
     ? await db.from('products').update(row).eq('id', id).select('id, gallery').single()
     : await db.from('products').insert(row).select('id, gallery').single();
@@ -139,7 +155,9 @@ export async function setFulfillment(form: FormData) {
   const db = await requireAdmin();
   const id = uuid(str(form, 'id'));
   const status = z.enum(['pending', 'processing', 'shipped', 'completed', 'cancelled']).parse(str(form, 'fulfillment_status'));
+  const before = await db.from('orders').select('fulfillment_status').eq('id', id).maybeSingle();
   const { error } = await db.from('orders').update({ fulfillment_status: status }).eq('id', id);
+  if (!error && status !== 'pending' && before.data?.fulfillment_status !== status) await notifyOrder(await orderById(id), status);
   back(`/admin/orders/${id}`, error ? 'error' : 'saved', error?.message ?? 'Order updated.');
 }
 

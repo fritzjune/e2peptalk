@@ -30,6 +30,7 @@ beforeAll(async () => {
   `);
   await db.exec(sql('migrations/0001_init.sql'));
   await db.exec(sql('seed.sql'));
+  await db.exec(sql('migrations/0003_sale_status.sql'));
   await db.exec(`insert into auth.users values ('${ADMIN}'), ('${BUYER}');
     update profiles set role = 'admin' where id = '${ADMIN}';`);
 });
@@ -56,9 +57,20 @@ describe('database rules', () => {
     await expect(as('authenticated', ADMIN, () => order(1))).rejects.toThrow('permission denied');
   });
 
+  it('never approves a product without evidence or in a restricted category', async () => {
+    const approve = (cls: string, fda: string) => db.exec(`update products set identity_verified = true,
+      documentation_verified = true, regulatory_verified = true, promotion_permitted = true,
+      manufacturer = 'M', net_content = '30 mL', product_class = '${cls}', fda_reference = '${fda}',
+      sale_status = 'approved' where id = '${P1}'`);
+    for (const [cls, fda] of [['injectable', 'X'], ['prescription', 'X'], ['research', 'X'], ['cosmetic', ' ']])
+      await expect(approve(cls, fda)).rejects.toThrow('approval_requires_evidence');
+    await expect(order(1)).rejects.toThrow('INELIGIBLE');
+  });
+
   it('prices from the database, limits stock and verifies payments', async () => {
     await db.exec(`update products set identity_verified = true, documentation_verified = true,
       regulatory_verified = true, promotion_permitted = true, purchase_permitted = true,
+      sale_status = 'approved', product_class = 'cosmetic', manufacturer = 'M', net_content = '30 mL', fda_reference = 'TEST',
       price_centavos = 1000, stock = 3 where id = '${P1}'`);
     await expect(order(4)).rejects.toThrow('STOCK');
     const id = (await order(2)).rows[0].order_id;

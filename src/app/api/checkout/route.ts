@@ -1,6 +1,7 @@
 import { checkoutSchema } from '@/lib/checkout-schema';
 import { hasSupabase } from '@/lib/env';
-import { createOrder } from '@/lib/orders';
+import { notifyOrder } from '@/lib/notify';
+import { createOrder, orderById } from '@/lib/orders';
 import { activeProvider } from '@/lib/payments';
 import { quoteCart } from '@/lib/quote';
 import { rateLimited } from '@/lib/rate-limit';
@@ -20,6 +21,7 @@ export async function POST(request: Request) {
   try {
     const userId = hasSupabase ? (await (await userClient()).auth.getUser()).data.user?.id ?? null : null;
     const order = await createOrder(parsed.data.customer, quote, userId, provider.isTest);
+    await notifyOrder(await orderById(order.id), 'received');
     const redirectUrl = await provider.startPayment({ id: order.id, total_centavos: quote.total });
     return Response.json({ url: redirectUrl ?? `/order/${order.id}?t=${order.token}` });
   } catch (e) {

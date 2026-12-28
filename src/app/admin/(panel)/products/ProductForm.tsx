@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { missingRequirements, productClassLabels, saleStatusLabels } from '@/lib/eligibility';
 import type { Product } from '@/lib/types';
 import { saveProduct } from '../../actions';
 import { card } from '../../ui';
@@ -15,6 +16,11 @@ export default function ProductForm({ product: p }: { product?: Product }) {
   const check = (name: string, label: string, on?: boolean) => (
     <label className="flex min-h-10 items-center gap-3"><input type="checkbox" name={name} defaultChecked={on} className="h-5 w-5" />{label}</label>
   );
+  const select = (name: string, label: string, options: Record<string, string>, value: string) => (
+    <div><label className="label" htmlFor={name}>{label}</label>
+      <select className="field" id={name} name={name} defaultValue={value}>{Object.entries(options).map(([v, text]) => <option key={v} value={v}>{text}</option>)}</select></div>
+  );
+  const missing = p ? missingRequirements(p) : [];
   return (
     <form action={saveProduct} className="space-y-6">
       <input type="hidden" name="id" value={p?.id ?? ''} />
@@ -34,10 +40,31 @@ export default function ProductForm({ product: p }: { product?: Product }) {
         {check('featured', 'Feature on the homepage', p?.featured)}
       </section>
 
+      <section className={`${card} grid gap-4 md:grid-cols-2`}>
+        <div className="md:col-span-2"><h2 className="text-2xl">Verified product facts</h2>
+          <p className="mt-1 text-sm text-ink/70">Copy these from the actual label and manufacturer documents. Leave anything you cannot prove blank. Customers see them only once documentation is verified.</p></div>
+        {input('net_content', 'Net content (e.g. 30 mL)', p?.net_content)}
+        {input('packaging', 'Packaging (e.g. glass dropper bottle)', p?.packaging)}
+        {input('manufacturer', 'Manufacturer', p?.manufacturer)}
+        {input('fda_reference', 'Philippine FDA notification or registration number', p?.fda_reference)}
+        {area('intended_use', 'Intended use (as authorized)', p?.intended_use, 2)}
+        {area('ingredient_highlights', 'Ingredient highlights (from the ingredient list)', p?.ingredient_highlights, 2)}
+        {area('warnings', 'Warnings and limitations', p?.warnings)}
+      </section>
+
       <section className={card}>
         <h2 className="text-2xl">Eligibility</h2>
-        <p className="mb-3 mt-1 text-sm text-ink/70">Tick only what you can prove with documents on file. A product is sellable only when it is Published and all five boxes are ticked.</p>
-        <label className="label" htmlFor="status">Status</label>
+        <p className="mb-3 mt-1 text-sm text-ink/70">Tick only what you can prove with documents on file. A product is sellable only when it is Published, Approved, in a public category and fully documented.</p>
+        {missing.length > 0 && (
+          <div className="mb-4 rounded-2xl bg-cream p-4 text-sm"><p className="font-semibold">Not purchasable. Still missing:</p>
+            <ul className="mt-1 list-disc pl-5">{missing.map((m) => <li key={m}>{m}</li>)}</ul></div>
+        )}
+        <div className="mb-4 grid gap-4 md:grid-cols-2">
+          {select('sale_status', 'Sale status', saleStatusLabels, p?.sale_status ?? 'pending')}
+          {select('product_class', 'What the product actually is', productClassLabels, p?.product_class ?? 'unclassified')}
+        </div>
+        <p className="mb-4 text-sm text-ink/70">Restricted: never purchasable and kept out of the shop. Unavailable: hidden from the website. Prescription, injectable and research products can never be approved here.</p>
+        <label className="label" htmlFor="status">Publishing status</label>
         <select className="field mb-3 max-w-xs" id="status" name="status" defaultValue={p?.status ?? 'draft'}><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select>
         {check('identity_verified', 'Identity verified', p?.identity_verified)}
         {check('documentation_verified', 'Documentation verified', p?.documentation_verified)}

@@ -19,6 +19,13 @@ describe('eligibility', () => {
       expect(isEligible({ ...testProduct, [flag]: false })).toBe(false);
     expect(isEligible({ ...testProduct, status: 'draft' })).toBe(false);
   });
+  it('blocks restricted categories and statuses whatever else is ticked', () => {
+    for (const product_class of ['prescription', 'injectable', 'research', 'unclassified'] as const)
+      expect(isEligible({ ...testProduct, product_class, fda_reference: 'X' })).toBe(false);
+    for (const sale_status of ['pending', 'restricted', 'unavailable'] as const)
+      expect(purchaseState({ ...testProduct, sale_status }).canBuy).toBe(false);
+    expect(isEligible({ ...testProduct, product_class: 'cosmetic', fda_reference: '' })).toBe(false);
+  });
 });
 
 describe('age gate', () => {
@@ -60,6 +67,29 @@ describe('Peptalk Corner', () => {
   it('labels unverified identity and admits gaps', () => {
     expect(answer('tell me about LIPOVE', seedProducts, '').text).toMatch(/not yet verified/);
     expect(answer('who is the manufacturer', seedProducts, '').text).toMatch(/won’t guess/);
+  });
+});
+
+describe('order email', () => {
+  it('links the private order page and marks test orders', async () => {
+    const { orderEmail } = await import('@/lib/notify');
+    const mail = orderEmail({
+      id: 'abcdefgh-1', public_token: 'tok', user_id: null, is_test: true, created_at: '', payment_status: 'unpaid', fulfillment_status: 'pending',
+      customer: { name: 'A', email: 'a@example.com', phone: '', address: '', city: '', province: '', postal_code: '' },
+      subtotal_centavos: 100, shipping_centavos: 0, total_centavos: 100,
+      items: [{ product_id: 'p', name: 'Tote', unit_price_centavos: 100, quantity: 1 }],
+    }, 'received');
+    expect(mail.subject).toMatch(/^\[TEST\]/);
+    expect(mail.text).toContain('/order/abcdefgh-1?t=tok');
+  });
+});
+
+describe('WhatsApp link', () => {
+  it('accepts PH and international numbers and rejects junk', async () => {
+    const { whatsappLink } = await import('@/lib/format');
+    expect(whatsappLink('0917 123 4567')).toBe('https://wa.me/639171234567');
+    expect(whatsappLink('+63 917 123 4567')).toBe('https://wa.me/639171234567');
+    expect(whatsappLink('call me')).toBe('');
   });
 });
 

@@ -17,7 +17,7 @@
   html { scroll-behavior: smooth; }
   body { @apply bg-white font-sans text-ink antialiased; overflow-x: clip; }
   h1, h2 { @apply font-display font-black; text-wrap: balance; letter-spacing: -0.02em; }
-  h3 { @apply font-semibold; }
+  h3 { @apply font-bold; }
   :focus-visible { outline: 3px solid var(--color-aqua-deep); outline-offset: 3px; }
 }
 

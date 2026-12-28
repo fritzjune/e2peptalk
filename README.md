@@ -49,7 +49,7 @@ npm run build
 ## Connect Supabase
 
 1. Create a project at supabase.com.
-2. In **SQL Editor**, run these files in order: `supabase/migrations/0001_init.sql`, `supabase/migrations/0002_storage.sql`, `supabase/seed.sql`.
+2. In **SQL Editor**, run these files in order: `supabase/migrations/0001_init.sql`, `supabase/migrations/0002_storage.sql`, `supabase/seed.sql`, `supabase/migrations/0003_sale_status.sql`. On an existing database, run only 0003, before deploying this code.
 3. Copy the project URL, anon key and service role key into `.env.local`. The service role key is secret: never commit it or prefix it with `NEXT_PUBLIC_`.
 4. In **Authentication → URL configuration**, set the Site URL and add `https://YOUR-DOMAIN/account/confirm` and `http://localhost:3000/account/confirm` as redirect URLs.
 
@@ -76,7 +76,17 @@ Uploads are limited to about 4 MB per save (Vercel's request limit).
 
 ## Selling rules
 
-A product can be bought only when it is **Published**, all five boxes are ticked (identity, documentation, regulatory status, public promotion, purchase), it has a price and stock, and a payment provider is active. The server checks this when pricing the cart, and the database checks it again when creating the order.
+A product can be bought only when all of this is true:
+
+- **Published**, with sale status **Approved for online sale**.
+- Category is topical cosmetic, food supplement or general merchandise. Prescription, injectable, research and unclassified products cannot be approved.
+- All five boxes ticked (identity, documentation, regulatory status, public promotion, purchase).
+- Manufacturer and net content filled in, plus the FDA notification number (cosmetics) or registration number (supplements).
+- It has a price and stock, and a payment provider is active.
+
+The other sale statuses: **Pending verification** shows the product (if promotion is permitted) with no purchase button; **Restricted** also keeps it out of the shop and homepage; **Unavailable** hides it everywhere. Each product's admin page lists what is still missing. Selling regulated goods also generally needs an FDA License to Operate for the business; confirm this with a regulatory adviser, as the site does not check it.
+
+ The server checks this when pricing the cart, and the database checks it again when creating the order.
 
 A product appears publicly only when it is Published **and** public promotion is permitted. On a fresh install the live shop is therefore empty until you permit promotion. Get regulatory advice first: publicly promoting unapproved drugs or research peptides can breach Philippine FDA rules.
 
@@ -132,7 +142,7 @@ git push -u origin main
 
 - The age gate is an entry control, not identity verification. Because it blocks all pages without a passed cookie, search engines see only the entry page. Changing that means letting some pages bypass the gate.
 - Rate limits are per server instance; use a shared store if abused.
-- No order emails are sent. Supabase's built-in sign-in email is heavily rate limited; add your own SMTP for production.
+- Order emails are sent only when `RESEND_API_KEY` and `ORDER_EMAIL_FROM` are set; failed sends are logged, not retried. Supabase's built-in sign-in email is heavily rate limited; add your own SMTP for production.
 - Shipping is a flat fee placeholder.
 
 ## Layout

@@ -1,7 +1,15 @@
 export type ProductStatus = 'draft' | 'published' | 'archived';
 
+export type SaleStatus = 'approved' | 'pending' | 'restricted' | 'unavailable';
+export type ProductClass = 'unclassified' | 'cosmetic' | 'supplement' | 'merchandise' | 'prescription' | 'injectable' | 'research';
+
 export interface Eligibility {
   status: ProductStatus;
+  sale_status: SaleStatus;
+  product_class: ProductClass;
+  manufacturer: string;
+  net_content: string;
+  fda_reference: string;
   identity_verified: boolean;
   documentation_verified: boolean;
   regulatory_verified: boolean;
@@ -25,6 +33,10 @@ export interface Product extends Eligibility {
   art_key: string;
   image_url: string | null;
   gallery: string[];
+  packaging: string;
+  intended_use: string;
+  ingredient_highlights: string;
+  warnings: string;
 }
 
 export type DocumentKind = 'guide' | 'coa' | 'manufacturer' | 'other';

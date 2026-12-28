@@ -1,4 +1,5 @@
-import { recordPayment } from '@/lib/orders';
+import { notifyOrder } from '@/lib/notify';
+import { orderById, recordPayment } from '@/lib/orders';
 import { activeProvider } from '@/lib/payments';
 
 export async function POST(request: Request, ctx: { params: Promise<{ provider: string }> }) {
@@ -11,6 +12,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ provider: 
   if (!event) return Response.json({ error: 'Invalid signature or payload' }, { status: 401 });
   try {
     const result = await recordPayment(provider.id, event);
+    // Only a newly applied event sends mail, so provider retries do not repeat it.
+    if (result === 'applied') await notifyOrder(await orderById(event.orderId), event.status);
     const rejected = result === 'unknown_order' || result === 'amount_mismatch';
     return Response.json({ result }, { status: rejected ? 422 : 200 });
   } catch (e) {

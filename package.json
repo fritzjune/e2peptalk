@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:seed-sql": "node scripts/make-seed-sql.mjs",
-    "sandbox:pay": "node scripts/sandbox-webhook.mjs"
+    "sandbox:pay": "node scripts/sandbox-webhook.mjs",
+    "vercel:env": "node scripts/vercel-env.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

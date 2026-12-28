@@ -13,6 +13,7 @@ export const contentSchema = z.object({
   contact_phone: z.string().default(''),
   contact_address: z.string().default('Philippines'),
   contact_hours: z.string().default(''),
+  contact_whatsapp: z.string().default(''),
   social_links: z.string().default(''),
   footer_links: z.string().default('Privacy | /privacy\nTerms | /terms\nShipping & refunds | /shipping-refunds'),
   shipping_flat_centavos: z.coerce.number().int().min(0).default(0),

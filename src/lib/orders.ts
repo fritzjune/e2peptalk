@@ -45,6 +45,13 @@ export async function findOrder(id: string, token: string): Promise<Order | null
   return data as Order | null;
 }
 
+/** Server-only lookup for notifications. Never expose without the customer's token. */
+export async function orderById(id: string): Promise<Order | null> {
+  if (!hasSupabase) return memory.get(id) ?? null;
+  const { data } = await serviceClient().from('orders').select('*, items:order_items(*)').eq('id', id).maybeSingle();
+  return data as Order | null;
+}
+
 export async function recordPayment(provider: string, e: PaymentEvent): Promise<string> {
   if (!hasSupabase) {
     const o = memory.get(e.orderId);

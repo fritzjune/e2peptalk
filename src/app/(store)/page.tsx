@@ -6,6 +6,7 @@ import { TalkButton } from '@/components/PeptalkCorner';
 import ProductArt from '@/components/ProductArt';
 import ProductCard from '@/components/ProductCard';
 import { getContent, listProducts } from '@/lib/data';
+import { inShopCollection } from '@/lib/eligibility';
 import { parsePairs } from '@/lib/format';
 import { photos } from '@/lib/photos';
 
@@ -13,8 +14,9 @@ export const metadata: Metadata = { alternates: { canonical: '/' } };
 
 export default async function Home() {
   const [content, products] = await Promise.all([getContent(), listProducts()]);
-  const featured = products.filter((p) => p.featured).slice(0, 4);
-  const shown = featured.length ? featured : products.slice(0, 4);
+  const collection = products.filter((p) => p.product_class === 'cosmetic' && inShopCollection(p));
+  const featured = collection.filter((p) => p.featured).slice(0, 3);
+  const shown = featured.length ? featured : collection.slice(0, 3);
 
   return (
     <>
@@ -48,8 +50,8 @@ export default async function Home() {
         {shown.length === 0 ? (
           <p className="rounded-3xl bg-mist p-10 text-center">Our catalog is being reviewed, mareh. Balik ka soon! ♡</p>
         ) : (
-          <ul className="grid grid-cols-2 gap-x-4 gap-y-10 lg:grid-cols-4">
-            {shown.map((p, i) => <li key={p.id}><Reveal delay={i * 0.08}><ProductCard product={p} /></Reveal></li>)}
+          <ul className="grid gap-x-6 gap-y-14 sm:grid-cols-2 lg:grid-cols-3">
+            {shown.map((p, i) => <li key={p.id}><Reveal className="h-full" delay={i * 0.08}><ProductCard product={p} /></Reveal></li>)}
           </ul>
         )}
       </section>

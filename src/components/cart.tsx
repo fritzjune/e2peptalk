@@ -151,6 +151,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   return <DrawerContext.Provider value={value}>{children}<Drawer /></DrawerContext.Provider>;
 }
 
+export function QuickAdd({ productId, name }: { productId: string; name: string }) {
+  const { setOpen } = useDrawer();
+  return (
+    <button className="btn-dark mt-3 w-full" aria-label={`Add ${name} to cart`} onClick={() => { cartActions.add(productId); setOpen(true); }}>Add to Cart</button>
+  );
+}
+
 export function AddToCart({ productId, max }: { productId: string; max: number }) {
   const { setOpen } = useDrawer();
   const [qty, setQty] = useState(1);
