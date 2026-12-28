@@ -1,13 +1,14 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { AddToCart } from '@/components/cart';
+import BuyControls from '@/components/BuyControls';
+import Wordmark from '@/components/Wordmark';
+import { buyChoices } from '@/lib/choices';
 import { Reveal } from '@/components/motion';
 import { getProduct, listDocuments } from '@/lib/data';
 import { siteUrl } from '@/lib/env';
 import { isPubliclyListed, purchaseState } from '@/lib/eligibility';
-import { formatPHP, parsePairs } from '@/lib/format';
-import Gallery from './Gallery';
+import { parsePairs } from '@/lib/format';
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: product.display_name,
     description: product.short_description,
     alternates: { canonical: `/products/${product.slug}` },
-    openGraph: { title: product.display_name, images: product.image_url ? [product.image_url] : undefined },
+    openGraph: { title: product.display_name },
     robots: isPubliclyListed(product) ? undefined : { index: false },
   };
 }
@@ -44,7 +45,7 @@ export default async function ProductPage({ params }: Props) {
   const docs = await listDocuments(product.id);
   const guide = docs.find((d) => d.kind === 'guide');
   const others = docs.filter((d) => d !== guide);
-  const images = [product.image_url, ...product.gallery].filter((x): x is string => Boolean(x));
+  const choices = buyChoices(product);
   const verified = product.identity_verified && product.documentation_verified;
   const facts: [string, string][] = verified ? ([
     ['Net content', product.net_content],
@@ -59,7 +60,6 @@ export default async function ProductPage({ params }: Props) {
   // Structured data only for products that can actually be bought.
   const jsonLd = state.canBuy && {
     '@context': 'https://schema.org', '@type': 'Product', name: product.display_name, description: product.short_description,
-    image: images.length ? images : undefined,
     offers: { '@type': 'Offer', priceCurrency: 'PHP', price: (state.price / 100).toFixed(2), availability: 'https://schema.org/InStock', url: `${siteUrl}/products/${product.slug}` },
   };
 
@@ -68,7 +68,9 @@ export default async function ProductPage({ params }: Props) {
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />}
       <nav aria-label="Breadcrumb" className="mb-6 text-sm text-ink/60"><Link href="/shop" className="underline">Shop</Link> / {product.display_name}</nav>
       <div className="grid gap-10 lg:grid-cols-2 lg:gap-16">
-        <Gallery images={images} artKey={product.art_key} name={product.display_name} />
+        <div className="group h-fit lg:sticky lg:top-24">
+          <Wordmark name={product.display_name} category={verified ? product.category : undefined} className="aspect-square rounded-[2.5rem] border border-ink/10 bg-gradient-to-br from-mist via-white to-cream" />
+        </div>
         <div className="rise min-w-0">
           <p className="eyebrow">MEET YOUR NEXT DISCOVERY ♡</p>
           <h1 className="mt-3 break-words text-4xl sm:text-5xl">{product.display_name}</h1>
@@ -77,21 +79,13 @@ export default async function ProductPage({ params }: Props) {
           <p className="mt-4 text-lg text-ink/75">{product.short_description}</p>
 
           <div className="mt-8 rounded-3xl border border-ink/10 p-6">
-            {state.canBuy ? (
-              <>
-                <p className="font-display text-4xl font-black">{formatPHP(state.price)}</p>
-                <p className="mb-4 mt-1 text-sm text-aqua-deep">{state.label} · {state.stock} available</p>
-                <AddToCart productId={product.id} max={state.stock} />
-              </>
-            ) : (
-              <>
-                <p className="text-sm text-ink/70">{state.reason} We are not accepting payment or orders for it.</p>
-              </>
-            )}
+            {choices.length > 0
+              ? <BuyControls productId={product.id} name={product.display_name} choices={choices} />
+              : <p className="text-sm text-ink/70">{state.canBuy ? '' : state.reason} We are not accepting payment or orders for it.</p>}
           </div>
 
           <dl className="mt-8 divide-y divide-ink/10 border-y border-ink/10 text-sm">
-            {[...(product.category === 'Pending verification' ? [] : [['Category', product.category]]), ...specs].map(([k, v]) => <div key={k} className="flex justify-between gap-6 py-3"><dt className="font-semibold">{k}</dt><dd className="text-right">{v}</dd></div>)}
+            {[...(verified ? [['Category', product.category]] : []), ...specs].map(([k, v]) => <div key={k} className="flex justify-between gap-6 py-3"><dt className="font-semibold">{k}</dt><dd className="text-right">{v}</dd></div>)}
           </dl>
           <p className="mt-6 whitespace-pre-line text-ink/80">{product.description}</p>
           {product.warnings && (

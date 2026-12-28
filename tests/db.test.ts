@@ -8,7 +8,7 @@ const sql = (f: string) => readFileSync(new URL(`../supabase/${f}`, import.meta.
 const ADMIN = '11111111-1111-4111-8111-111111111111';
 const BUYER = '22222222-2222-4222-8222-222222222222';
 const P1 = '00000000-0000-4000-8000-000000000001';
-const customer = JSON.stringify({ name: 'Test' });
+const customer = JSON.stringify({ name: 'Test', phone: '09170000000' });
 
 const order = (qty: number, shipping = 500) =>
   db.query<{ order_id: string }>(`select * from place_order($1, $2, $3, null, true)`, [
@@ -22,7 +22,7 @@ async function as<T>(role: 'anon' | 'authenticated' | 'service_role', uid: strin
 
 beforeAll(async () => {
   await db.exec(`
-    create role anon; create role authenticated; create role service_role;
+    create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth; create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
@@ -31,6 +31,7 @@ beforeAll(async () => {
   await db.exec(sql('migrations/0001_init.sql'));
   await db.exec(sql('seed.sql'));
   await db.exec(sql('migrations/0003_sale_status.sql'));
+  await db.exec(sql('migrations/0004_orders.sql'));
   await db.exec(`insert into auth.users values ('${ADMIN}'), ('${BUYER}');
     update profiles set role = 'admin' where id = '${ADMIN}';`);
 });
@@ -88,7 +89,8 @@ describe('database rules', () => {
   it('returns stock when an order is cancelled', async () => {
     const stock = async () => (await db.query<{ stock: number }>(`select stock from products where id = '${P1}'`)).rows[0].stock;
     const before = await stock();
-    await as('authenticated', ADMIN, () => db.exec(`update orders set fulfillment_status = 'cancelled'`));
+    const { rows } = await db.query<{ id: string }>(`select id from orders limit 1`);
+    await as('authenticated', ADMIN, () => db.query(`select admin_update_order($1, 'cancelled')`, [rows[0].id]));
     expect(await stock()).toBe(before + 2);
   });
 
@@ -104,6 +106,7 @@ describe('database rules', () => {
     expect(other.rows).toHaveLength(0);
     await expect(as('authenticated', ADMIN, () => db.exec(`update orders set payment_status = 'refunded'`)))
       .rejects.toThrow('permission denied');
-    await as('authenticated', ADMIN, () => db.exec(`update orders set fulfillment_status = 'processing'`));
+    await expect(as('authenticated', ADMIN, () => db.exec(`update orders set fulfillment_status = 'processing'`)))
+      .rejects.toThrow('permission denied');
   });
 });

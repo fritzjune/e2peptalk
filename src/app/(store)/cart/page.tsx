@@ -19,9 +19,10 @@ export default function CartPage() {
           <aside className="h-fit rounded-3xl bg-mist p-6">
             <h2 className="mb-4 text-2xl">Order summary</h2>
             <Totals quote={quote} />
+            <Link href="/shop" className="mt-3 block text-center text-sm underline">Continue shopping</Link>
             {quote.canCheckout ? <Link href="/checkout" className="btn-dark mt-6 w-full">Checkout</Link> : (
               <p role="status" className="mt-6 rounded-2xl bg-white p-4 text-sm">
-                {quote.items.some((i) => i.problem) ? 'Remove or fix the flagged items to continue.' : 'Online checkout is not open yet. Nothing has been charged.'}
+                {quote.items.some((i) => i.problem) ? 'Remove or fix the flagged items to continue.' : 'Ordering is not open yet. Nothing has been charged.'}
               </p>
             )}
           </aside>

@@ -74,7 +74,7 @@ describe('order email', () => {
   it('links the private order page and marks test orders', async () => {
     const { orderEmail } = await import('@/lib/notify');
     const mail = orderEmail({
-      id: 'abcdefgh-1', public_token: 'tok', user_id: null, is_test: true, created_at: '', payment_status: 'unpaid', fulfillment_status: 'pending',
+      id: 'abcdefgh-1', reference: 'E2-X', payment_method: 'manual', public_token: 'tok', user_id: null, is_test: true, created_at: '', payment_status: 'unpaid', fulfillment_status: 'pending',
       customer: { name: 'A', email: 'a@example.com', phone: '', address: '', city: '', province: '', postal_code: '' },
       subtotal_centavos: 100, shipping_centavos: 0, total_centavos: 100,
       items: [{ product_id: 'p', name: 'Tote', unit_price_centavos: 100, quantity: 1 }],

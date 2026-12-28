@@ -1,12 +1,10 @@
 'use client';
 import { AnimatePresence, motion } from 'framer-motion';
-import Image from 'next/image';
 import Link from 'next/link';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { formatPHP } from '@/lib/format';
 import type { Quote } from '@/lib/quote';
 import type { CartLine } from '@/lib/types';
-import ProductArt from './ProductArt';
 
 const KEY = 'e2_bag';
 const EMPTY: CartLine[] = [];
@@ -17,7 +15,7 @@ function read(): CartLine[] {
   if (snapshot) return snapshot;
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    snapshot = Array.isArray(raw) ? raw.filter((l) => typeof l?.productId === 'string' && Number.isInteger(l?.quantity) && l.quantity > 0) : [];
+    snapshot = Array.isArray(raw) ? raw.filter((l) => typeof l?.productId === 'string' && (l.variantId === undefined || typeof l.variantId === 'string') && Number.isInteger(l?.quantity) && l.quantity > 0) : [];
   } catch {
     snapshot = [];
   }
@@ -35,17 +33,19 @@ const subscribe = (l: () => void) => {
   return () => { listeners.delete(l); window.removeEventListener('storage', onStorage); };
 };
 
+const same = (l: CartLine, productId: string, variantId?: string) => l.productId === productId && l.variantId === variantId;
+
 export const cartActions = {
-  add(productId: string, quantity = 1) {
+  add(productId: string, quantity = 1, variantId?: string) {
     const lines = read();
-    const found = lines.find((l) => l.productId === productId);
+    const found = lines.find((l) => same(l, productId, variantId));
     write(found
       ? lines.map((l) => (l === found ? { ...l, quantity: Math.min(99, l.quantity + quantity) } : l))
-      : [...lines, { productId, quantity }]);
+      : [...lines, { productId, variantId, quantity }]);
   },
-  set(productId: string, quantity: number) {
-    write(quantity < 1 ? read().filter((l) => l.productId !== productId)
-      : read().map((l) => (l.productId === productId ? { ...l, quantity: Math.min(99, quantity) } : l)));
+  set(productId: string, quantity: number, variantId?: string) {
+    write(quantity < 1 ? read().filter((l) => !same(l, productId, variantId))
+      : read().map((l) => (same(l, productId, variantId) ? { ...l, quantity: Math.min(99, quantity) } : l)));
   },
   clear: () => write([]),
 };
@@ -76,19 +76,17 @@ export function CartLines({ quote }: { quote: Quote }) {
   return (
     <ul className="divide-y divide-ink/10">
       {quote.items.map((i) => (
-        <li key={i.productId} className="flex gap-4 py-4">
-          <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-2xl bg-mist">
-            {i.image ? <Image src={i.image} alt="" fill sizes="80px" className="object-cover" /> : <ProductArt artKey={i.artKey} className="h-full w-full" />}
+        <li key={`${i.productId}:${i.variantId ?? ''}`} className="py-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="min-w-0 break-words font-display text-xl font-black">{i.name}{i.variantLabel && <span className="ml-2 font-sans text-sm font-semibold text-ink/60">{i.variantLabel}</span>}</p>
+            {!i.problem && <p className="shrink-0 font-semibold">{formatPHP(i.unitPrice * i.quantity)}</p>}
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold">{i.name}</p>
-            {i.problem ? <p role="alert" className="text-sm text-red-700">{i.problem}</p> : <p className="text-sm text-ink/70">{formatPHP(i.unitPrice)}</p>}
-            <div className="mt-2 flex items-center gap-1">
-              <button className="h-10 w-10 rounded-full border border-ink/20" onClick={() => cartActions.set(i.productId, i.quantity - 1)} aria-label={`Decrease ${i.name}`}>−</button>
-              <span className="w-8 text-center text-sm font-semibold" aria-live="polite">{i.quantity}</span>
-              <button className="h-10 w-10 rounded-full border border-ink/20" onClick={() => cartActions.set(i.productId, i.quantity + 1)} aria-label={`Increase ${i.name}`}>+</button>
-              <button className="ml-auto min-h-10 text-sm underline" onClick={() => cartActions.set(i.productId, 0)}>Remove</button>
-            </div>
+          {i.problem ? <p role="alert" className="text-sm text-red-700">{i.problem}</p> : <p className="text-sm text-ink/70">{formatPHP(i.unitPrice)} each</p>}
+          <div className="mt-2 flex items-center gap-1">
+            <button type="button" className="h-10 w-10 rounded-full border border-ink/20" onClick={() => cartActions.set(i.productId, i.quantity - 1, i.variantId)} aria-label={`Decrease ${i.name}`}>−</button>
+            <span className="w-8 text-center text-sm font-semibold" aria-live="polite">{i.quantity}</span>
+            <button type="button" className="h-10 w-10 rounded-full border border-ink/20" onClick={() => cartActions.set(i.productId, i.quantity + 1, i.variantId)} aria-label={`Increase ${i.name}`}>+</button>
+            <button type="button" className="ml-auto min-h-10 text-sm underline" onClick={() => cartActions.set(i.productId, 0, i.variantId)}>Remove</button>
           </div>
         </li>
       ))}
@@ -138,6 +136,7 @@ function Drawer() {
             </div>
             {quote && <Totals quote={quote} />}
             <Link href={empty ? '/shop' : '/cart'} onClick={() => setOpen(false)} className="btn-dark mt-4 w-full">{empty ? 'Explore the shop' : 'View bag & checkout'}</Link>
+            {!empty && <button type="button" className="mt-2 min-h-10 text-sm underline" onClick={() => setOpen(false)}>Continue shopping</button>}
           </motion.aside>
         </div>
       )}
@@ -149,25 +148,4 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const value = useMemo(() => ({ open, setOpen }), [open]);
   return <DrawerContext.Provider value={value}>{children}<Drawer /></DrawerContext.Provider>;
-}
-
-export function QuickAdd({ productId, name }: { productId: string; name: string }) {
-  const { setOpen } = useDrawer();
-  return (
-    <button className="btn-dark mt-3 w-full" aria-label={`Add ${name} to cart`} onClick={() => { cartActions.add(productId); setOpen(true); }}>Add to Cart</button>
-  );
-}
-
-export function AddToCart({ productId, max }: { productId: string; max: number }) {
-  const { setOpen } = useDrawer();
-  const [qty, setQty] = useState(1);
-  return (
-    <div className="flex flex-wrap gap-3">
-      <label className="sr-only" htmlFor="qty">Quantity</label>
-      <select id="qty" className="field w-24" value={qty} onChange={(e) => setQty(Number(e.target.value))}>
-        {Array.from({ length: Math.min(max, 10) }, (_, i) => <option key={i}>{i + 1}</option>)}
-      </select>
-      <button className="btn-dark flex-1" onClick={() => { cartActions.add(productId, qty); setOpen(true); }}>Add to bag ♡</button>
-    </div>
-  );
 }

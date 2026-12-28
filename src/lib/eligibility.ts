@@ -50,19 +50,32 @@ export type PurchaseState =
   | { canBuy: true; price: number; stock: number; label: string }
   | { canBuy: false; label: string; reason: string };
 
-export function purchaseState(p: Product): PurchaseState {
+export const activeVariants = (p: Product) => (p.variants ?? []).filter((v) => v.active).sort((a, b) => a.sort_order - b.sort_order);
+
+/**
+ * Whether a product (or one of its sizes) can be bought, at what price and how many.
+ * A product with sizes is priced and stocked per size; without a size chosen, the first buyable one is used.
+ */
+export function purchaseState(p: Product, variantId?: string): PurchaseState {
   if (p.sale_status === 'restricted')
     return { canBuy: false, label: 'Restricted', reason: 'This product is not offered for public sale.' };
   if (!isEligible(p))
     return { canBuy: false, label: 'Not available for purchase', reason: 'This product has not been cleared for sale.' };
-  if (p.price_centavos === null || p.price_centavos <= 0)
+  const sizes = activeVariants(p);
+  const item = variantId ? sizes.find((v) => v.id === variantId)
+    : sizes.length ? sizes.find((v) => v.price_centavos && v.stock > 0) ?? sizes[0] : p;
+  if (!item) return { canBuy: false, label: 'Not available for purchase', reason: 'That size is no longer available.' };
+  if (item.price_centavos === null || item.price_centavos <= 0)
     return { canBuy: false, label: 'Not available for purchase', reason: 'This product has no price yet.' };
-  if (p.stock <= 0) return { canBuy: false, label: 'Out of stock', reason: 'This product is out of stock.' };
-  return { canBuy: true, price: p.price_centavos, stock: p.stock, label: 'In stock' };
+  if (item.stock <= 0) return { canBuy: false, label: 'Out of stock', reason: 'This product is out of stock.' };
+  return { canBuy: true, price: item.price_centavos, stock: item.stock, label: 'In stock' };
 }
 
 export const isPubliclyListed = (p: Eligibility) =>
   p.status === 'published' && p.promotion_permitted && p.sale_status !== 'unavailable';
+
+/** Categories that may appear in the public shop at all. */
+export const sellableClass = (p: Eligibility) => publicClasses.includes(p.product_class);
 
 /** Restricted products are never part of the shopping collection, even when their page may be shown. */
 export const inShopCollection = (p: Eligibility) => p.sale_status !== 'restricted' && p.sale_status !== 'unavailable';

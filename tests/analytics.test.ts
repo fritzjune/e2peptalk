@@ -4,6 +4,7 @@ import { customers, filterOrders, summarize, timeline, toCsv, topProducts, type 
 const now = '2026-12-24T04:00:00Z';
 const order = (id: string, created_at: string, email: string, extra: Partial<AdminOrder> = {}): AdminOrder => ({
   id,
+  reference: id,
   created_at,
   customer: { name: 'Sample Person', email, phone: '09170000000', address: '1 Test St', city: 'Testville', province: 'Test', postal_code: '1000' },
   total_centavos: 10_000,

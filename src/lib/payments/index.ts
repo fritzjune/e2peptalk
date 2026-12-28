@@ -1,6 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
-import { isProduction } from '../env';
+import { hasSupabase, isProduction } from '../env';
 import type { Order } from '../types';
 import { validSignature } from './signature';
 
@@ -50,10 +50,20 @@ const sandbox: PaymentProvider = {
   },
 };
 
-const registry: Record<string, PaymentProvider> = { sandbox };
+/** No gateway: the order is saved unpaid and payment is arranged by the shop. An admin records it. */
+const manual: PaymentProvider = {
+  id: 'manual',
+  label: 'Manual payment, arranged after we confirm your order',
+  isTest: false,
+  startPayment: async () => null,
+  parseWebhook: () => null,
+};
 
-/** The configured provider, or null (which keeps checkout closed). */
+const registry: Record<string, PaymentProvider> = { sandbox, manual };
+
+/** The configured provider, falling back to manual. Null when a live site has no database to save orders in. */
 export function activeProvider(): PaymentProvider | null {
-  const provider = registry[process.env.PAYMENT_PROVIDER ?? ''] ?? null;
-  return provider?.isTest && isProduction ? null : provider;
+  if (!hasSupabase && isProduction) return null;
+  const provider = registry[process.env.PAYMENT_PROVIDER ?? ''] ?? manual;
+  return provider.isTest && isProduction ? manual : provider;
 }

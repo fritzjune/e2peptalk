@@ -22,7 +22,7 @@ function download(name: string, rows: (string | number)[][]) {
 }
 
 function Contact({ email, phone }: { email: string; phone: string }) {
-  return <><a className="block underline" href={`mailto:${email}`}>{email}</a><a className="block whitespace-nowrap underline" href={`tel:${phone}`}>{phone}</a></>;
+  return <>{email && <a className="block underline" href={`mailto:${email}`}>{email}</a>}<a className="block whitespace-nowrap underline" href={`tel:${phone}`}>{phone}</a></>;
 }
 
 export function OrderTracker({ orders, initial }: { orders: AdminOrder[]; initial: TrackerFilters }) {
@@ -35,7 +35,7 @@ export function OrderTracker({ orders, initial }: { orders: AdminOrder[]; initia
   const matches = orders.filter((o) =>
     (!payment || o.payment_status === payment) &&
     (!fulfillment || o.fulfillment_status === fulfillment) &&
-    (!needle || [o.id, o.customer.name, o.customer.email, o.customer.phone, itemsText(o.items)].join(' ').toLowerCase().includes(needle)));
+    (!needle || [o.reference, o.id, o.customer.name, o.customer.email, o.customer.phone, itemsText(o.items)].join(' ').toLowerCase().includes(needle)));
   // Test orders stay out of customer totals.
   const people = customers(matches.filter((o) => !o.is_test));
 
@@ -43,8 +43,8 @@ export function OrderTracker({ orders, initial }: { orders: AdminOrder[]; initia
     const day = manilaDay(new Date().toISOString());
     if (view === 'orders') {
       download(`e2-orders-${day}.csv`, [
-        ['Order', 'Date', 'Name', 'Email', 'Phone', 'Address', 'City', 'Province', 'Postal code', 'Items', 'Total (PHP)', 'Payment', 'Fulfillment', 'Test'],
-        ...matches.map((o) => { const c = o.customer; return [o.id, manilaDay(o.created_at), c.name, c.email, c.phone, c.address, c.city, c.province, c.postal_code, itemsText(o.items), (o.total_centavos / 100).toFixed(2), o.payment_status, o.fulfillment_status, o.is_test ? 'yes' : 'no']; }),
+        ['Reference', 'Date', 'Name', 'Email', 'Phone', 'Address', 'City', 'Province', 'Postal code', 'Items', 'Total (PHP)', 'Payment', 'Fulfillment', 'Test'],
+        ...matches.map((o) => { const c = o.customer; return [o.reference, manilaDay(o.created_at), c.name, c.email, c.phone, c.address, c.city, c.province, c.postal_code, itemsText(o.items), (o.total_centavos / 100).toFixed(2), o.payment_status, o.fulfillment_status, o.is_test ? 'yes' : 'no']; }),
       ]);
     } else {
       download(`e2-customers-${day}.csv`, [
@@ -66,13 +66,13 @@ export function OrderTracker({ orders, initial }: { orders: AdminOrder[]; initia
         <label className="text-sm font-semibold">Payment
           <select className="field mt-1.5" value={payment} onChange={(e) => setPayment(e.target.value)}>
             <option value="">All</option>
-            {['unpaid', 'paid', 'failed', 'refunded'].map((s) => <option key={s}>{s}</option>)}
+            {['unpaid', 'awaiting_verification', 'paid', 'failed', 'refunded'].map((s) => <option key={s}>{s}</option>)}
           </select>
         </label>
         <label className="text-sm font-semibold">Fulfillment
           <select className="field mt-1.5" value={fulfillment} onChange={(e) => setFulfillment(e.target.value)}>
             <option value="">All</option>
-            {['pending', 'processing', 'shipped', 'completed', 'cancelled'].map((s) => <option key={s}>{s}</option>)}
+            {['pending', 'confirmed', 'processing', 'shipped', 'completed', 'cancelled'].map((s) => <option key={s}>{s}</option>)}
           </select>
         </label>
       </div>
@@ -87,16 +87,16 @@ export function OrderTracker({ orders, initial }: { orders: AdminOrder[]; initia
           <p>{orders.length === 0 ? 'No orders yet.' : 'Nothing matches those filters.'}{view === 'customers' && matches.some((o) => o.is_test) && ' Test orders are not counted as customers.'}</p>
         ) : view === 'orders' ? (
           <table className="w-full min-w-[56rem] text-left text-sm">
-            <thead><tr className="border-b border-ink/10">{['Order', 'Customer', 'Contact', 'What they ordered', 'Total', 'Payment', 'Fulfillment'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+            <thead><tr className="border-b border-ink/10">{['Order', 'Customer', 'Contact', 'What they ordered', 'Total', 'Payment', 'Order status'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
             <tbody>
               {matches.map((o) => (
                 <tr key={o.id} className="border-b border-ink/5">
-                  <td className={td}><Link className="font-semibold underline" href={`/admin/orders/${o.id}`}>{o.id.slice(0, 8)}</Link>{o.is_test && ' (test)'}<span className="block whitespace-nowrap text-ink/60">{formatDate(o.created_at)}</span></td>
+                  <td className={td}><Link className="font-semibold underline" href={`/admin/orders/${o.id}`}>{o.reference}</Link>{o.is_test && ' (test)'}<span className="block whitespace-nowrap text-ink/60">{formatDate(o.created_at)}</span></td>
                   <td className={td}>{o.customer.name}<span className="block text-ink/60">{o.customer.city}</span></td>
                   <td className={td}><Contact email={o.customer.email} phone={o.customer.phone} /></td>
-                  <td className={td}>{o.items.map((i) => <span key={i.product_id} className="block">{i.name} × {i.quantity}</span>)}</td>
+                  <td className={td}>{o.items.map((i) => <span key={`${i.product_id}:${i.variant_id}`} className="block">{i.name}{i.variant_label ? ` (${i.variant_label})` : ''} × {i.quantity}</span>)}</td>
                   <td className={`${td} whitespace-nowrap`}>{formatPHP(o.total_centavos)}</td>
-                  <td className={`${td} capitalize`}>{o.payment_status}</td>
+                  <td className={`${td} capitalize`}>{o.payment_status.replace(/_/g, ' ')}</td>
                   <td className={`${td} capitalize`}>{o.fulfillment_status}</td>
                 </tr>
               ))}
@@ -107,7 +107,7 @@ export function OrderTracker({ orders, initial }: { orders: AdminOrder[]; initia
             <thead><tr className="border-b border-ink/10">{['Customer', 'Contact', 'Orders', 'Paid', 'Last order', 'What they ordered'].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
             <tbody>
               {people.map((p) => (
-                <tr key={p.email} className="border-b border-ink/5">
+                <tr key={p.key} className="border-b border-ink/5">
                   <td className={td}>{p.name}<span className="block text-ink/60">{p.city}</span></td>
                   <td className={td}><Contact email={p.email} phone={p.phone} /></td>
                   <td className={td}>{p.orders}</td>

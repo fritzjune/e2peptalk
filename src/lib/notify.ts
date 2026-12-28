@@ -3,10 +3,13 @@ import { siteUrl } from './env';
 import { formatPHP } from './format';
 import type { Order } from './types';
 
-export type OrderEvent = 'received' | 'paid' | 'failed' | 'refunded' | 'processing' | 'shipped' | 'completed' | 'cancelled';
+export type OrderEvent = 'received' | 'awaiting_verification' | 'unpaid' | 'confirmed' | 'paid' | 'failed' | 'refunded' | 'processing' | 'shipped' | 'completed' | 'cancelled';
 
 const headlines: Record<OrderEvent, string> = {
   received: 'We received your order. Payment is not yet confirmed.',
+  awaiting_verification: 'We are checking your payment.',
+  unpaid: 'Your order is marked as not yet paid.',
+  confirmed: 'Your order is confirmed.',
   paid: 'Your payment is confirmed.',
   failed: 'Your payment did not go through.',
   refunded: 'Your order has been refunded.',
@@ -20,7 +23,7 @@ const headlines: Record<OrderEvent, string> = {
 export function orderEmail(order: Order, event: OrderEvent) {
   const lines = order.items.map((i) => `${i.name} x ${i.quantity}  ${formatPHP(i.unit_price_centavos * i.quantity)}`);
   return {
-    subject: `${order.is_test ? '[TEST] ' : ''}E2 Peptalk order ${order.id.slice(0, 8)}: ${headlines[event]}`,
+    subject: `${order.is_test ? '[TEST] ' : ''}E2 Peptalk order ${order.reference}: ${headlines[event]}`,
     text: [
       headlines[event], '', ...lines,
       `Shipping  ${formatPHP(order.shipping_centavos)}`,
@@ -37,7 +40,7 @@ export function orderEmail(order: Order, event: OrderEvent) {
 export async function notifyOrder(order: Order | null, event: OrderEvent) {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.ORDER_EMAIL_FROM;
-  if (!order || !key || !from) return;
+  if (!order || !order.customer.email || !key || !from) return;
   const shopCopy = event === 'received' || event === 'paid' ? process.env.ORDER_NOTIFY_EMAIL : undefined;
   try {
     const res = await fetch('https://api.resend.com/emails', {

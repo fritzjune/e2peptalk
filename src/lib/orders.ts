@@ -9,27 +9,45 @@ import type { Quote } from './quote';
 const g = globalThis as unknown as { e2Orders?: Map<string, Order> };
 const memory = (g.e2Orders ??= new Map<string, Order>());
 
-export async function createOrder(customer: Customer, quote: Quote, userId: string | null, isTest: boolean) {
+const keys = ((globalThis as unknown as { e2Keys?: Map<string, string> }).e2Keys ??= new Map<string, string>());
+
+/** The order already saved for this submission, if any. */
+export async function orderForRequest(requestId: string): Promise<{ id: string; token: string } | null> {
   if (!hasSupabase) {
+    const o = memory.get(keys.get(requestId) ?? '');
+    return o ? { id: o.id, token: o.public_token } : null;
+  }
+  const { data } = await serviceClient().from('orders').select('id, public_token').eq('idempotency_key', requestId).maybeSingle();
+  return data ? { id: data.id, token: data.public_token } : null;
+}
+
+export async function createOrder(customer: Customer, quote: Quote, userId: string | null, isTest: boolean, requestId: string, method: string) {
+  if (!hasSupabase) {
+    const existing = await orderForRequest(requestId);
+    if (existing) return { ...existing, created: false };
+    const id = crypto.randomUUID();
     const order: Order = {
-      id: crypto.randomUUID(), public_token: crypto.randomUUID(), user_id: null, customer,
+      id, reference: `E2-LOCAL-${id.slice(0, 8).toUpperCase()}`, payment_method: method, public_token: crypto.randomUUID(), user_id: null, customer,
       subtotal_centavos: quote.subtotal, shipping_centavos: quote.shipping, total_centavos: quote.total,
       payment_status: 'unpaid', fulfillment_status: 'pending', is_test: true, created_at: new Date().toISOString(),
-      items: quote.items.map((i) => ({ product_id: i.productId, name: i.name, unit_price_centavos: i.unitPrice, quantity: i.quantity })),
+      items: quote.items.map((i) => ({ product_id: i.productId, variant_id: i.variantId ?? null, variant_label: i.variantLabel, name: i.name, unit_price_centavos: i.unitPrice, quantity: i.quantity })),
     };
     memory.set(order.id, order);
-    return { id: order.id, token: order.public_token };
+    keys.set(requestId, order.id);
+    return { id: order.id, token: order.public_token, created: true };
   }
   const { data, error } = await serviceClient().rpc('place_order', {
     p_customer: customer,
-    p_lines: quote.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+    p_lines: quote.items.map((i) => ({ productId: i.productId, variantId: i.variantId ?? '', quantity: i.quantity })),
     p_shipping: quote.shipping,
     p_user: userId,
     p_test: isTest,
+    p_key: requestId,
+    p_method: method,
   });
   if (error) throw new Error(error.message);
-  const row = (data as { order_id: string; token: string }[])[0];
-  return { id: row.order_id, token: row.token };
+  const row = (data as { order_id: string; token: string; created: boolean }[])[0];
+  return { id: row.order_id, token: row.token, created: row.created };
 }
 
 /** Guests need both the order id and its secret token. */

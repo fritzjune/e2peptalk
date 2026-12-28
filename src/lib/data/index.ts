@@ -20,11 +20,15 @@ export const listProducts = cache(async (): Promise<Product[]> => {
     products = seedProducts.filter((p) => catalogPreview || isPubliclyListed(p));
   } else {
     const db = catalogPreview ? (await import('../supabase/admin')).serviceClient() : anon();
-    let query = db.from('products').select('*').eq('status', 'published').order('sort_order');
-    if (!catalogPreview) query = query.eq('promotion_permitted', true);
-    const { data, error } = await query;
+    const load = (columns: string) => {
+      const query = db.from('products').select(columns).eq('status', 'published').order('sort_order');
+      return catalogPreview ? query : query.eq('promotion_permitted', true);
+    };
+    let { data, error } = await load('*, variants:product_variants(*)');
+    // Before migration 0004 there is no variants table; keep the site up.
+    if (error) ({ data, error } = await load('*'));
     if (error) throw new Error(`Could not load products: ${error.message}`);
-    products = data as Product[];
+    products = data as unknown as Product[];
   }
   // Unavailable products are hidden everywhere, previews included.
   products = products.filter((p) => p.sale_status !== 'unavailable');

@@ -4,7 +4,7 @@ import { Reveal } from '@/components/motion';
 import ProductCard from '@/components/ProductCard';
 import ShopHero from '@/components/ShopHero';
 import { listProducts } from '@/lib/data';
-import { inShopCollection } from '@/lib/eligibility';
+import { inShopCollection, sellableClass } from '@/lib/eligibility';
 
 export const metadata: Metadata = { title: 'Shop', description: 'A little self-care. A lot to discover.', alternates: { canonical: '/shop' } };
 
@@ -14,7 +14,10 @@ const details = ['Product name', 'Verified ingredients', 'Net volume', 'Intended
 export default async function Shop({ searchParams }: { searchParams: Promise<{ q?: string; category?: string }> }) {
   const { q = '', category = '' } = await searchParams;
   // The page is written as a skincare collection, so only topical cosmetics may appear in it.
-  const all = (await listProducts()).filter((p) => p.product_class === 'cosmetic' && inShopCollection(p));
+  const listed = (await listProducts()).filter((p) => sellableClass(p) && inShopCollection(p));
+  const all = listed.filter((p) => p.product_class === 'cosmetic');
+  // Supplements and merchandise are not serums, so they sit in their own section.
+  const others = listed.filter((p) => p.product_class !== 'cosmetic' && (!q || `${p.display_name} ${p.category}`.toLowerCase().includes(q.toLowerCase())));
   const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const products = all.filter((p) => (!category || p.category === category) && (!q || norm(`${p.display_name} ${p.ingredient_identity} ${p.category}`).includes(norm(q))));
   const categories = [...new Set(all.map((p) => p.category))];
@@ -57,13 +60,22 @@ export default async function Shop({ searchParams }: { searchParams: Promise<{ q
             {products.length === 0 ? (
               <p className="mt-10 rounded-3xl bg-white p-10 text-center">{all.length ? 'No match, mamsh. Try another name.' : 'No serums are listed yet. Balik ka soon! ♡'}</p>
             ) : (
-              <ul className="mt-10 grid gap-x-6 gap-y-14 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="mt-10 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
                 {products.map((p, i) => <li key={p.id}><Reveal className="h-full" delay={(i % 3) * 0.06}><ProductCard product={p} /></Reveal></li>)}
               </ul>
             )}
           </div>
         </div>
       </section>
+
+      {others.length > 0 && (
+        <section aria-labelledby="more" className="wrap pt-20">
+          <h2 id="more" className="text-3xl sm:text-5xl">More from E2 Peptalk</h2>
+          <ul className="mt-10 grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+            {others.map((p) => <li key={p.id}><ProductCard product={p} /></li>)}
+          </ul>
+        </section>
+      )}
 
       <section className="wrap max-w-3xl py-20 text-center">
         <h2 className="text-3xl sm:text-5xl">YOUR SKINCARE. YOUR WAY.</h2>

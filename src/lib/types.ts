@@ -17,7 +17,17 @@ export interface Eligibility {
   purchase_permitted: boolean;
 }
 
+export interface Variant {
+  id: string;
+  label: string;
+  price_centavos: number | null;
+  stock: number;
+  active: boolean;
+  sort_order: number;
+}
+
 export interface Product extends Eligibility {
+  variants?: Variant[];
   id: string;
   slug: string;
   display_name: string;
@@ -50,8 +60,8 @@ export interface ProductDocument {
   reviewed: boolean;
 }
 
-export type PaymentStatus = 'unpaid' | 'paid' | 'failed' | 'refunded';
-export type FulfillmentStatus = 'pending' | 'processing' | 'shipped' | 'completed' | 'cancelled';
+export type PaymentStatus = 'unpaid' | 'awaiting_verification' | 'paid' | 'failed' | 'refunded';
+export type FulfillmentStatus = 'pending' | 'confirmed' | 'processing' | 'shipped' | 'completed' | 'cancelled';
 
 export interface Customer {
   name: string;
@@ -61,17 +71,22 @@ export interface Customer {
   city: string;
   province: string;
   postal_code: string;
+  notes?: string;
 }
 
 export interface OrderItem {
   product_id: string;
   name: string;
+  variant_id?: string | null;
+  variant_label?: string;
   unit_price_centavos: number;
   quantity: number;
 }
 
 export interface Order {
   id: string;
+  reference: string;
+  payment_method: string;
   public_token: string;
   user_id: string | null;
   customer: Customer;
@@ -87,5 +102,6 @@ export interface Order {
 
 export interface CartLine {
   productId: string;
+  variantId?: string;
   quantity: number;
 }

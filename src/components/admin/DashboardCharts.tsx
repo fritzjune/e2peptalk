@@ -72,8 +72,8 @@ export function DashboardCharts({ orders, now }: { orders: AdminOrder[]; now: st
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Bars title="Most ordered" unit="units" rows={topProducts(shown)} href={(name) => (name === 'Other' ? null : `/admin/orders?q=${encodeURIComponent(name)}`)} />
-        <Bars title="Fulfillment" unit="orders" rows={countBy(shown, ['pending', 'processing', 'shipped', 'completed', 'cancelled'], (o) => o.fulfillment_status)} href={(s) => `/admin/orders?fulfillment=${s}`} />
-        <Bars title="Payment" unit="orders" rows={countBy(shown, ['unpaid', 'paid', 'failed', 'refunded'], (o) => o.payment_status)} href={(s) => `/admin/orders?payment=${s}`} />
+        <Bars title="Fulfillment" unit="orders" rows={countBy(shown, ['pending', 'confirmed', 'processing', 'shipped', 'completed', 'cancelled'], (o) => o.fulfillment_status)} href={(s) => `/admin/orders?fulfillment=${s}`} />
+        <Bars title="Payment" unit="orders" rows={countBy(shown, ['unpaid', 'awaiting_verification', 'paid', 'failed', 'refunded'], (o) => o.payment_status)} href={(s) => `/admin/orders?payment=${s}`} />
       </div>
     </>
   );

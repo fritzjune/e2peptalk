@@ -61,6 +61,10 @@ export const testProduct: Product = {
   description: 'This item exists only in local development.',
   price_centavos: 10000,
   stock: 25,
+  variants: [
+    { id: '00000000-0000-4000-8000-0000000000a1', label: 'Small', price_centavos: 10000, stock: 25, active: true, sort_order: 1 },
+    { id: '00000000-0000-4000-8000-0000000000a2', label: 'Large', price_centavos: 15000, stock: 10, active: true, sort_order: 2 },
+  ],
   featured: false,
   sort_order: 99,
   art_key: 'tirza',

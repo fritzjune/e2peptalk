@@ -8,6 +8,7 @@ const groups: [string, [Key, string, number][]][] = [
   ['Homepage', [['hero_headline', 'Hero headline', 2], ['hero_copy', 'Hero supporting copy', 2], ['intro_title', 'Introduction title', 1], ['intro_body', 'Introduction text', 4], ['promise', 'Promise (one “Title: text” per line)', 4], ['cta_title', 'Closing call-to-action', 1]]],
   ['About', [['about_body', 'About page', 8]]],
   ['Contact', [['contact_email', 'Email', 1], ['contact_phone', 'Phone', 1], ['contact_address', 'Location', 1], ['contact_hours', 'Hours', 1], ['contact_whatsapp', 'WhatsApp number for questions, e.g. 09171234567 (leave blank to hide the button)', 1]]],
+  ['Checkout', [['payment_instructions', 'How customers pay while there is no payment gateway', 4]]],
   ['Footer links', [['social_links', 'Social links (one “Label | https://…” per line)', 3], ['footer_links', 'Footer links (one “Label | /path” per line)', 4]]],
   ['Legal pages', [['privacy_body', 'Privacy policy', 10], ['terms_body', 'Terms and conditions', 10], ['shipping_body', 'Shipping and refunds', 8]]],
 ];

@@ -1,19 +1,27 @@
 import Link from 'next/link';
 import { DashboardCharts } from '@/components/admin/DashboardCharts';
-import { ADMIN_ORDER_COLUMNS, ADMIN_ORDER_LIMIT, type AdminOrder } from '@/lib/analytics';
+import LiveRefresh from '@/components/admin/LiveRefresh';
+import { ADMIN_ORDER_COLUMNS, ADMIN_ORDER_LIMIT, totalSales, type AdminOrder } from '@/lib/analytics';
 import { requireAdmin } from '@/lib/auth';
+import { activeVariants } from '@/lib/eligibility';
 import { formatDate, formatPHP } from '@/lib/format';
 import type { Product } from '@/lib/types';
 import { card, Notice } from '../ui';
 
 export default async function Dashboard() {
   const db = await requireAdmin();
-  const [orderRes, productRes] = await Promise.all([
+  const [orderRes, withSizes] = await Promise.all([
     db.from('orders').select(ADMIN_ORDER_COLUMNS).order('created_at', { ascending: false }).limit(ADMIN_ORDER_LIMIT),
-    db.from('products').select('id, display_name, stock, status, updated_at').neq('status', 'archived').order('stock'),
+    db.from('products').select('*, variants:product_variants(*)').neq('status', 'archived').order('stock'),
   ]);
+  // Before migration 0004 there is no sizes table.
+  const productRes = withSizes.error ? await db.from('products').select('*').neq('status', 'archived').order('stock') : withSizes;
   const orders = (orderRes.data ?? []) as AdminOrder[];
-  const products = (productRes.data ?? []) as (Product & { updated_at: string })[];
+  // A product with sizes is stocked per size.
+  const products = ((productRes.data ?? []) as (Product & { updated_at: string })[]).map((p) => {
+    const sizes = activeVariants(p);
+    return sizes.length ? { ...p, stock: sizes.reduce((sum, v) => sum + v.stock, 0) } : p;
+  });
   const activity = [
     ...orders.slice(0, 8).map((o) => ({ at: o.created_at, href: `/admin/orders/${o.id}`, text: `${o.is_test ? 'Test order' : 'Order'} · ${o.customer.name} · ${formatPHP(o.total_centavos)}` })),
     ...products.map((p) => ({ at: p.updated_at, href: `/admin/products/${p.id}`, text: `${p.display_name} updated` })),
@@ -22,8 +30,18 @@ export default async function Dashboard() {
   return (
     <>
       <h1 className="mb-6 text-4xl">Overview</h1>
+      <LiveRefresh />
       <Notice error={orderRes.error ? `Could not load orders: ${orderRes.error.message}` : undefined} />
       {orders.length === ADMIN_ORDER_LIMIT && <p className="mb-4 text-sm">Charts cover the latest {ADMIN_ORDER_LIMIT} orders only.</p>}
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[['Total orders', 'all'], ['Pending', 'pending'], ['Confirmed', 'confirmed'], ['Processing', 'processing'], ['Shipped', 'shipped'], ['Completed', 'completed'], ['Cancelled', 'cancelled']].map(([label, status]) => (
+          <Link key={status} href={status === 'all' ? '/admin/orders' : `/admin/orders?fulfillment=${status}`} className={card}>
+            <p className="text-sm text-ink/60">{label}</p>
+            <p className="text-3xl font-bold">{orders.filter((o) => !o.is_test && (status === 'all' || o.fulfillment_status === status)).length}</p>
+          </Link>
+        ))}
+        <div className={card}><p className="text-sm text-ink/60">Total sales (paid, not cancelled)</p><p className="text-2xl font-bold">{formatPHP(totalSales(orders))}</p></div>
+      </div>
       <DashboardCharts orders={orders} now={new Date().toISOString()} />
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <section className={card}>

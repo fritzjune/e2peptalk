@@ -1,8 +1,8 @@
 // Pure calculations behind the admin dashboard and order tracker.
 import type { Order } from './types';
 
-export type AdminOrder = Pick<Order, 'id' | 'created_at' | 'customer' | 'total_centavos' | 'payment_status' | 'fulfillment_status' | 'is_test' | 'items'>;
-export const ADMIN_ORDER_COLUMNS = 'id, created_at, customer, total_centavos, payment_status, fulfillment_status, is_test, items:order_items(product_id, name, quantity, unit_price_centavos)';
+export type AdminOrder = Pick<Order, 'id' | 'reference' | 'created_at' | 'customer' | 'total_centavos' | 'payment_status' | 'fulfillment_status' | 'is_test' | 'items'>;
+export const ADMIN_ORDER_COLUMNS = '*, items:order_items(*)';
 export const ADMIN_ORDER_LIMIT = 1000;
 
 export type Range = '7' | '30' | '90' | 'all';
@@ -16,6 +16,9 @@ export function filterOrders(orders: AdminOrder[], range: Range, includeTest: bo
   return orders.filter((o) => (includeTest || !o.is_test) && manilaDay(o.created_at) >= from);
 }
 
+/** Email is optional at checkout, so the mobile number identifies anyone without one. */
+const customerKey = (o: AdminOrder) => o.customer.email.toLowerCase() || o.customer.phone;
+
 export function summarize(orders: AdminOrder[]) {
   const paid = orders.filter((o) => o.payment_status === 'paid');
   const revenue = paid.reduce((sum, o) => sum + o.total_centavos, 0);
@@ -23,7 +26,7 @@ export function summarize(orders: AdminOrder[]) {
     orders: orders.length,
     revenue,
     average: paid.length ? Math.round(revenue / paid.length) : 0,
-    customers: new Set(orders.map((o) => o.customer.email.toLowerCase())).size,
+    customers: new Set(orders.map(customerKey)).size,
   };
 }
 
@@ -68,21 +71,26 @@ export const countBy = <K extends string>(orders: AdminOrder[], keys: readonly K
 
 export const itemsText = (items: { name: string; quantity: number }[]) => items.map((i) => `${i.name} × ${i.quantity}`).join(', ');
 
-/** One row per email address, using the details from that person's latest order. */
+/** Money received on real orders that still stand. */
+export const totalSales = (orders: AdminOrder[]) =>
+  summarize(orders.filter((o) => !o.is_test && o.fulfillment_status !== 'cancelled')).revenue;
+
+/** One row per email address (or mobile number), using the details from that person's latest order. */
 export function customers(orders: AdminOrder[]) {
   const byEmail = new Map<string, AdminOrder[]>();
   for (const o of [...orders].sort((a, b) => b.created_at.localeCompare(a.created_at))) {
-    const email = o.customer.email.toLowerCase();
-    byEmail.set(email, [...(byEmail.get(email) ?? []), o]);
+    const key = customerKey(o);
+    byEmail.set(key, [...(byEmail.get(key) ?? []), o]);
   }
-  return [...byEmail].map(([email, list]) => {
+  return [...byEmail].map(([key, list]) => {
     const units = new Map<string, number>();
     for (const o of list) {
       if (o.fulfillment_status === 'cancelled') continue;
       for (const i of o.items) units.set(i.name, (units.get(i.name) ?? 0) + i.quantity);
     }
     return {
-      email,
+      key,
+      email: list[0].customer.email.toLowerCase(),
       name: list[0].customer.name,
       phone: list[0].customer.phone,
       city: list[0].customer.city,

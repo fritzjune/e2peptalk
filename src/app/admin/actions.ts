@@ -8,6 +8,7 @@ import { missingRequirements } from '@/lib/eligibility';
 import { hasSupabase } from '@/lib/env';
 import { notifyOrder } from '@/lib/notify';
 import { orderById } from '@/lib/orders';
+import { notifyAdmin, retryNotification } from '@/lib/telegram';
 import { rateLimited } from '@/lib/rate-limit';
 import { userClient } from '@/lib/supabase/server';
 import { detectFile } from '@/lib/upload';
@@ -58,7 +59,6 @@ const productSchema = z.object({
   price: z.string().regex(/^(\d+(\.\d{1,2})?)?$/, 'Price must be a number such as 1500 or 1500.50'),
   stock: z.coerce.number().int().min(0).max(100000),
   sort_order: z.coerce.number().int(),
-  art_key: z.string().max(30),
   status: z.enum(['draft', 'published', 'archived']),
   sale_status: z.enum(['approved', 'pending', 'restricted', 'unavailable']),
   product_class: z.enum(['unclassified', 'cosmetic', 'supplement', 'merchandise', 'prescription', 'injectable', 'research']),
@@ -71,6 +71,28 @@ const productSchema = z.object({
   warnings: z.string().max(2000),
 });
 const flags = ['identity_verified', 'documentation_verified', 'regulatory_verified', 'promotion_permitted', 'purchase_permitted'] as const;
+
+/** Rows from the size editor. Returns a message when something could not be saved. */
+async function saveVariants(db: Db, productId: string, form: FormData) {
+  const column = (name: string) => form.getAll(name).map((v) => String(v).trim());
+  const [ids, labels, prices, stocks, states] = ['v_id', 'v_label', 'v_price', 'v_stock', 'v_state'].map(column);
+  for (const [i, label] of labels.entries()) {
+    const id = ids[i] ? uuid(ids[i]) : null;
+    if (id && states[i] === 'delete') {
+      const { error } = await db.from('product_variants').delete().eq('id', id);
+      if (error) return error.code === '23503' ? `Size “${label}” has orders. Set it to Disabled instead.` : error.message;
+      continue;
+    }
+    if (!label) continue;
+    const price = Number(prices[i] || 0);
+    const stock = Number(stocks[i] || 0);
+    if (!Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock < 0) return `Size “${label}”: enter a valid price and stock.`;
+    const row = { product_id: productId, label: label.slice(0, 60), price_centavos: price ? Math.round(price * 100) : null, stock, active: states[i] !== 'disabled', sort_order: i };
+    const { error } = id ? await db.from('product_variants').update(row).eq('id', id) : await db.from('product_variants').insert(row);
+    if (error) return error.message;
+  }
+  return '';
+}
 
 export async function saveProduct(form: FormData) {
   const db = await requireAdmin();
@@ -93,24 +115,14 @@ export async function saveProduct(form: FormData) {
     if (missing.length) back(path, 'error', `Cannot approve yet. Missing: ${missing.join('; ')}.`);
   }
   const result = id
-    ? await db.from('products').update(row).eq('id', id).select('id, gallery').single()
-    : await db.from('products').insert(row).select('id, gallery').single();
+    ? await db.from('products').update(row).eq('id', id).select('id').single()
+    : await db.from('products').insert(row).select('id').single();
   if (result.error) back(path, 'error', result.error.code === '23505' ? 'That slug is already used.' : result.error.message);
   const saved = result.data!;
   const target = `/admin/products/${saved.id}`;
 
-  const media: { image_url?: string | null; gallery?: string[] } = {};
-  const main = await upload(db, form.get('image'), 'media', saved.id, target);
-  if (main) media.image_url = publicUrl(db, main);
-  else if (form.get('remove_image') === 'on') media.image_url = null;
-  const removed = new Set(form.getAll('remove_gallery').map(String));
-  const added: string[] = [];
-  for (const file of form.getAll('gallery_files')) {
-    const name = await upload(db, file, 'media', saved.id, target);
-    if (name) added.push(publicUrl(db, name));
-  }
-  if (removed.size || added.length) media.gallery = [...(saved.gallery as string[]).filter((u) => !removed.has(u)), ...added];
-  if (Object.keys(media).length) await db.from('products').update(media).eq('id', saved.id);
+  const problem = await saveVariants(db, saved.id, form);
+  if (problem) back(target, 'error', problem);
   back(target, 'saved', 'Product saved.');
 }
 
@@ -151,14 +163,33 @@ export async function updateDocument(form: FormData) {
   back(path, 'saved', intent === 'approve' ? 'Marked as reviewed and visible.' : 'Hidden from the storefront.');
 }
 
-export async function setFulfillment(form: FormData) {
+export async function updateOrder(form: FormData) {
   const db = await requireAdmin();
   const id = uuid(str(form, 'id'));
-  const status = z.enum(['pending', 'processing', 'shipped', 'completed', 'cancelled']).parse(str(form, 'fulfillment_status'));
-  const before = await db.from('orders').select('fulfillment_status').eq('id', id).maybeSingle();
-  const { error } = await db.from('orders').update({ fulfillment_status: status }).eq('id', id);
-  if (!error && status !== 'pending' && before.data?.fulfillment_status !== status) await notifyOrder(await orderById(id), status);
-  back(`/admin/orders/${id}`, error ? 'error' : 'saved', error?.message ?? 'Order updated.');
+  const path = `/admin/orders/${id}`;
+  const input = z.object({
+    status: z.enum(['', 'pending', 'confirmed', 'processing', 'shipped', 'completed', 'cancelled']),
+    payment: z.enum(['', 'unpaid', 'awaiting_verification', 'paid', 'failed', 'refunded']),
+    note: z.string().max(2000),
+  }).safeParse({ status: str(form, 'status'), payment: str(form, 'payment'), note: str(form, 'note') });
+  if (!input.success) back(path, 'error', 'That update is not valid.');
+  const { status, payment, note } = input.data!;
+  const { data, error } = await db.rpc('admin_update_order', { p_order: id, p_status: status, p_payment: payment, p_note: note });
+  if (error) back(path, 'error', error.message);
+  const changed = data as { status: boolean; payment: boolean };
+  if (changed.status || changed.payment) {
+    const order = await orderById(id);
+    if (changed.status) await Promise.all([notifyAdmin(order, 'status'), status !== 'pending' && status !== '' ? notifyOrder(order, status) : null]);
+    if (changed.payment && payment !== '') await Promise.all([notifyAdmin(order, 'payment'), notifyOrder(order, payment)]);
+  }
+  back(path, 'saved', 'Order updated.');
+}
+
+export async function retryTelegram(form: FormData) {
+  await requireAdmin();
+  const path = `/admin/orders/${uuid(str(form, 'order_id'))}`;
+  const result = await retryNotification(uuid(str(form, 'id')));
+  back(path, result.status === 'sent' ? 'saved' : 'error', result.status === 'sent' ? 'Telegram notification sent.' : `Telegram still not delivered: ${result.error}`);
 }
 
 export async function saveContent(form: FormData) {

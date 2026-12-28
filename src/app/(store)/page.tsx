@@ -3,10 +3,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Parallax, Reveal } from '@/components/motion';
 import { TalkButton } from '@/components/PeptalkCorner';
-import ProductArt from '@/components/ProductArt';
 import ProductCard from '@/components/ProductCard';
 import { getContent, listProducts } from '@/lib/data';
-import { inShopCollection } from '@/lib/eligibility';
+import { inShopCollection, sellableClass } from '@/lib/eligibility';
 import { parsePairs } from '@/lib/format';
 import { photos } from '@/lib/photos';
 
@@ -14,7 +13,7 @@ export const metadata: Metadata = { alternates: { canonical: '/' } };
 
 export default async function Home() {
   const [content, products] = await Promise.all([getContent(), listProducts()]);
-  const collection = products.filter((p) => p.product_class === 'cosmetic' && inShopCollection(p));
+  const collection = products.filter((p) => sellableClass(p) && inShopCollection(p));
   const featured = collection.filter((p) => p.featured).slice(0, 3);
   const shown = featured.length ? featured : collection.slice(0, 3);
 
@@ -35,9 +34,6 @@ export default async function Home() {
             <Parallax className="aspect-[4/5] rounded-t-full rounded-b-[2.5rem]">
               <Image src={content.hero_image || photos.hero} alt="Editorial portrait against a soft rose backdrop" fill priority sizes="(min-width:1024px) 45vw, 100vw" className="object-cover" />
             </Parallax>
-            <div className="float absolute -bottom-6 -left-3 h-32 w-32 overflow-hidden rounded-full border-4 border-white shadow-xl sm:h-44 sm:w-44">
-              <ProductArt artKey="duoe" className="h-full w-full" />
-            </div>
           </div>
         </div>
       </section>

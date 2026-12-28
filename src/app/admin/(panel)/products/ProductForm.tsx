@@ -1,10 +1,7 @@
-import Image from 'next/image';
 import { missingRequirements, productClassLabels, saleStatusLabels } from '@/lib/eligibility';
 import type { Product } from '@/lib/types';
 import { saveProduct } from '../../actions';
 import { card } from '../../ui';
-
-const art = ['tirza', 'rete', 'glow', 'glee', 'lipove', 'aque', 'kpv', 'nade', 'coppere', 'duoe', 'lemone', 'amine'];
 
 export default function ProductForm({ product: p }: { product?: Product }) {
   const input = (name: string, label: string, value: string | number = '', required = false) => (
@@ -35,8 +32,6 @@ export default function ProductForm({ product: p }: { product?: Product }) {
         {input('price', 'Price in PHP (leave blank if not for sale)', p?.price_centavos ? p.price_centavos / 100 : '')}
         {input('stock', 'Stock', p?.stock ?? 0)}
         {input('sort_order', 'Sort order', p?.sort_order ?? 0)}
-        <div><label className="label" htmlFor="art_key">Artwork style (used when no image)</label>
-          <select className="field" id="art_key" name="art_key" defaultValue={p?.art_key ?? 'tirza'}>{art.map((a) => <option key={a}>{a}</option>)}</select></div>
         {check('featured', 'Feature on the homepage', p?.featured)}
       </section>
 
@@ -73,13 +68,21 @@ export default function ProductForm({ product: p }: { product?: Product }) {
         {check('purchase_permitted', 'Purchase permitted (also needs payment-provider approval)', p?.purchase_permitted)}
       </section>
 
-      <section className={`${card} space-y-4`}>
-        <h2 className="text-2xl">Images</h2>
-        <p className="text-sm text-ink/70">JPG, PNG or WebP. Keep the total per save under 4 MB.</p>
-        <div><label className="label" htmlFor="image">Product artwork</label><input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp" />
-          {p?.image_url && <div className="mt-2 flex items-center gap-3"><Image src={p.image_url} alt="Current artwork" width={80} height={80} className="rounded-lg object-cover" />{check('remove_image', 'Remove')}</div>}</div>
-        <div><label className="label" htmlFor="gallery_files">Add gallery images</label><input id="gallery_files" name="gallery_files" type="file" accept="image/jpeg,image/png,image/webp" multiple /></div>
-        <div className="flex flex-wrap gap-4">{p?.gallery.map((u) => <label key={u} className="text-sm"><Image src={u} alt="Gallery image" width={80} height={80} className="rounded-lg object-cover" /><input type="checkbox" name="remove_gallery" value={u} /> Remove</label>)}</div>
+      <section className={card}>
+        <h2 className="text-2xl">Sizes or variants</h2>
+        <p className="mb-3 mt-1 text-sm text-ink/70">Optional. When a product has sizes, each size sets its own price and stock, and the price and stock above are ignored. Leave the label blank to skip a row.</p>
+        {[...[...(p?.variants ?? [])].sort((x, y) => x.sort_order - y.sort_order), undefined, undefined, undefined].map((v, i) => (
+          <fieldset key={v?.id ?? `new-${i}`} className="mb-3 grid grid-cols-2 gap-2 md:grid-cols-4">
+            <legend className="sr-only">{v ? v.label : 'New size'}</legend>
+            <input type="hidden" name="v_id" value={v?.id ?? ''} />
+            <input name="v_label" className="field" placeholder="Size label" aria-label="Size label" defaultValue={v?.label ?? ''} maxLength={60} />
+            <input name="v_price" className="field" placeholder="Price PHP" aria-label="Size price in PHP" inputMode="decimal" defaultValue={v?.price_centavos ? v.price_centavos / 100 : ''} />
+            <input name="v_stock" className="field" placeholder="Stock" aria-label="Size stock" inputMode="numeric" defaultValue={v?.stock ?? ''} />
+            <select name="v_state" className="field" aria-label="Size availability" defaultValue={v && !v.active ? 'disabled' : 'active'}>
+              <option value="active">Enabled</option><option value="disabled">Disabled</option>{v && <option value="delete">Delete</option>}
+            </select>
+          </fieldset>
+        ))}
       </section>
       <button className="btn-dark">Save product</button>
     </form>

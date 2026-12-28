@@ -8,9 +8,12 @@ import ProductForm from '../ProductForm';
 export default async function EditProduct({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Flash }) {
   const db = await requireAdmin();
   const { id } = await params;
-  const { data } = await db.from('products').select('*').eq('id', id).maybeSingle();
+  const load = (columns: string) => db.from('products').select(columns).eq('id', id).maybeSingle();
+  const full = await load('*, variants:product_variants(*)');
+  // Before migration 0004 there is no sizes table; the product must still be editable.
+  const { data } = full.error ? await load('*') : full;
   if (!data) notFound();
-  const product = data as Product;
+  const product = data as unknown as Product;
   const docs = ((await db.from('product_documents').select('*').eq('product_id', id).order('created_at')).data ?? []) as ProductDocument[];
 
   return (

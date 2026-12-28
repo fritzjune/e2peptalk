@@ -14,6 +14,7 @@ export const contentSchema = z.object({
   contact_address: z.string().default('Philippines'),
   contact_hours: z.string().default(''),
   contact_whatsapp: z.string().default(''),
+  payment_instructions: z.string().default('No payment is taken on this website yet. After you place your order, we will contact you on your mobile number to confirm it and explain how to pay. Please do not send money until we have confirmed your order.'),
   social_links: z.string().default(''),
   footer_links: z.string().default('Privacy | /privacy\nTerms | /terms\nShipping & refunds | /shipping-refunds'),
   shipping_flat_centavos: z.coerce.number().int().min(0).default(0),

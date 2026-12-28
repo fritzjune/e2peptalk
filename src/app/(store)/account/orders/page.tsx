@@ -23,8 +23,8 @@ export default async function Orders() {
         <ul className="mt-8 divide-y divide-ink/10">
           {orders.map((o) => (
             <li key={o.id} className="flex flex-wrap justify-between gap-2 py-4">
-              <Link className="font-semibold underline" href={`/order/${o.id}?t=${o.public_token}`}>{formatDate(o.created_at)} · {o.id.slice(0, 8)}</Link>
-              <span className="text-sm">{o.payment_status} · {o.fulfillment_status} · {formatPHP(o.total_centavos)}</span>
+              <Link className="font-semibold underline" href={`/order/${o.id}?t=${o.public_token}`}>{o.reference} · {formatDate(o.created_at)}</Link>
+              <span className="text-sm">{o.payment_status.replace(/_/g, ' ')} · {o.fulfillment_status} · {formatPHP(o.total_centavos)}</span>
             </li>
           ))}
         </ul>

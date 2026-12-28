@@ -1,3 +1,4 @@
+import LiveRefresh from '@/components/admin/LiveRefresh';
 import { OrderTracker, type TrackerFilters } from '@/components/admin/OrderTracker';
 import { ADMIN_ORDER_COLUMNS, ADMIN_ORDER_LIMIT, type AdminOrder } from '@/lib/analytics';
 import { requireAdmin } from '@/lib/auth';
@@ -11,6 +12,7 @@ export default async function Orders({ searchParams }: { searchParams: Promise<T
   return (
     <>
       <h1 className="mb-6 text-4xl">Orders &amp; customers</h1>
+      <LiveRefresh />
       <Notice error={error ? `Could not load orders: ${error.message}` : undefined} />
       {orders.length === ADMIN_ORDER_LIMIT && <p className="mb-4 text-sm">Showing the latest {ADMIN_ORDER_LIMIT} orders only.</p>}
       <OrderTracker key={JSON.stringify(initial)} orders={orders} initial={initial} />
