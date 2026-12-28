@@ -1,0 +1,47 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-aqua: #43c6d9;
+  --color-gold: #d6b16d;
+  --color-ink: #171717;
+  /* Darker shades for text: the brand aqua and gold are too light to read on white. */
+  --color-aqua-deep: #0c6c7b;
+  --color-gold-deep: #7d5e22;
+  --color-mist: #eefafc;
+  --color-cream: #fbf7ee;
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+}
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body { @apply bg-white font-sans text-ink antialiased; overflow-x: clip; }
+  h1, h2 { @apply font-display font-black; text-wrap: balance; letter-spacing: -0.02em; }
+  h3 { @apply font-semibold; }
+  :focus-visible { outline: 3px solid var(--color-aqua-deep); outline-offset: 3px; }
+}
+
+@utility btn {
+  @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-7 text-sm font-semibold tracking-wide transition duration-300 hover:-translate-y-0.5 active:translate-y-0 disabled:pointer-events-none disabled:opacity-50;
+}
+
+@layer components {
+  .wrap { @apply mx-auto w-full max-w-7xl px-5 sm:px-8; }
+  .btn-dark { @apply btn bg-ink text-white hover:bg-aqua-deep; }
+  .btn-aqua { @apply btn bg-aqua text-ink hover:bg-gold; }
+  .btn-line { @apply btn border border-ink/25 text-ink hover:border-ink; }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-[0.24em] text-gold-deep; }
+  .field { @apply min-h-12 w-full rounded-xl border border-ink/20 bg-white px-4 py-2.5 text-base; }
+  .label { @apply mb-1.5 block text-sm font-semibold; }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes float { 0%, 100% { transform: translateY(-6px) rotate(-1deg); } 50% { transform: translateY(8px) rotate(1.5deg); } }
+.rise { animation: rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.page-in { animation: rise 0.45s ease-out; }
+.float { animation: float 9s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

@@ -1,0 +1,62 @@
+import 'server-only';
+import { hasSupabase } from './env';
+import { serviceClient } from './supabase/admin';
+import type { Customer, Order } from './types';
+import type { PaymentEvent } from './payments';
+import type { Quote } from './quote';
+
+// Without Supabase, sandbox orders live in memory and vanish when the dev server restarts.
+const g = globalThis as unknown as { e2Orders?: Map<string, Order> };
+const memory = (g.e2Orders ??= new Map<string, Order>());
+
+export async function createOrder(customer: Customer, quote: Quote, userId: string | null, isTest: boolean) {
+  if (!hasSupabase) {
+    const order: Order = {
+      id: crypto.randomUUID(), public_token: crypto.randomUUID(), user_id: null, customer,
+      subtotal_centavos: quote.subtotal, shipping_centavos: quote.shipping, total_centavos: quote.total,
+      payment_status: 'unpaid', fulfillment_status: 'pending', is_test: true, created_at: new Date().toISOString(),
+      items: quote.items.map((i) => ({ product_id: i.productId, name: i.name, unit_price_centavos: i.unitPrice, quantity: i.quantity })),
+    };
+    memory.set(order.id, order);
+    return { id: order.id, token: order.public_token };
+  }
+  const { data, error } = await serviceClient().rpc('place_order', {
+    p_customer: customer,
+    p_lines: quote.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+    p_shipping: quote.shipping,
+    p_user: userId,
+    p_test: isTest,
+  });
+  if (error) throw new Error(error.message);
+  const row = (data as { order_id: string; token: string }[])[0];
+  return { id: row.order_id, token: row.token };
+}
+
+/** Guests need both the order id and its secret token. */
+export async function findOrder(id: string, token: string): Promise<Order | null> {
+  const uuid = /^[0-9a-f-]{36}$/i;
+  if (!uuid.test(id) || !uuid.test(token)) return null;
+  if (!hasSupabase) {
+    const o = memory.get(id);
+    return o && o.public_token === token ? o : null;
+  }
+  const { data } = await serviceClient().from('orders').select('*, items:order_items(*)')
+    .eq('id', id).eq('public_token', token).maybeSingle();
+  return data as Order | null;
+}
+
+export async function recordPayment(provider: string, e: PaymentEvent): Promise<string> {
+  if (!hasSupabase) {
+    const o = memory.get(e.orderId);
+    if (!o) return 'unknown_order';
+    if (e.status === 'paid' && e.amountCentavos !== o.total_centavos) return 'amount_mismatch';
+    if (o.payment_status === 'paid' && e.status !== 'refunded') return 'ignored';
+    o.payment_status = e.status;
+    return 'applied';
+  }
+  const { data, error } = await serviceClient().rpc('apply_payment_event', {
+    p_provider: provider, p_event: e.eventId, p_order: e.orderId, p_status: e.status, p_amount: e.amountCentavos,
+  });
+  if (error) throw new Error(error.message);
+  return data as string;
+}

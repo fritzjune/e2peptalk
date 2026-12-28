@@ -1,0 +1,147 @@
+# E2 Peptalk
+
+*A little wellness. A lot to discover.* — a custom storefront built with Next.js 16, TypeScript, Tailwind CSS 4, Framer Motion and Supabase, for deployment on Vercel.
+
+## Run it locally
+
+Needs Node.js 20.9 or newer.
+
+```powershell
+npm install
+```
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+Skip that copy if `.env.local` already exists. In `.env.local`, set `GATE_SECRET` to a random string of 32+ characters.
+
+```powershell
+npm run dev
+```
+
+Open http://localhost:3000. Without Supabase the site runs from the 12 seed records.
+
+Local-only switches (ignored in production):
+
+| Setting | Effect |
+|---|---|
+| `CATALOG_PREVIEW=true` | Shows published products even before public promotion is permitted |
+| `ENABLE_TEST_PRODUCT=true` | Adds a pretend tote bag so you can try cart and checkout (only without Supabase) |
+| `PAYMENT_PROVIDER=sandbox` + `SANDBOX_WEBHOOK_SECRET` | Test orders; no money moves |
+
+After a test order, simulate the provider's confirmation with the order ID and total shown on screen:
+
+```powershell
+npm run sandbox:pay -- ORDER_ID 100
+```
+
+Checks:
+
+```powershell
+npm test
+```
+
+```powershell
+npm run build
+```
+
+## Connect Supabase
+
+1. Create a project at supabase.com.
+2. In **SQL Editor**, run these files in order: `supabase/migrations/0001_init.sql`, `supabase/migrations/0002_storage.sql`, `supabase/seed.sql`.
+3. Copy the project URL, anon key and service role key into `.env.local`. The service role key is secret: never commit it or prefix it with `NEXT_PUBLIC_`.
+4. In **Authentication → URL configuration**, set the Site URL and add `https://YOUR-DOMAIN/account/confirm` and `http://localhost:3000/account/confirm` as redirect URLs.
+
+## Create your admin account
+
+1. Supabase → **Authentication → Users → Add user** (email and a strong password, auto-confirm on).
+2. In the SQL Editor:
+
+```sql
+update public.profiles set role = 'admin'
+where id = (select id from auth.users where email = 'YOUR_EMAIL');
+```
+
+3. Sign in at `/admin`.
+
+## Everyday management (no code)
+
+- **Products:** name, identity, descriptions, specifications, price, stock, category, artwork, gallery, homepage feature, status.
+- **Documents:** upload a PDF guide or COA, open and check it, then choose **Mark reviewed**. Nothing shows before that.
+- **Orders:** view details and change fulfillment status. Payment status cannot be edited by hand.
+- **Content:** homepage, hero photo, About, Contact, footer and social links, legal pages, flat shipping fee.
+
+Uploads are limited to about 4 MB per save (Vercel's request limit).
+
+## Selling rules
+
+A product can be bought only when it is **Published**, all five boxes are ticked (identity, documentation, regulatory status, public promotion, purchase), it has a price and stock, and a payment provider is active. The server checks this when pricing the cart, and the database checks it again when creating the order.
+
+A product appears publicly only when it is Published **and** public promotion is permitted. On a fresh install the live shop is therefore empty until you permit promotion. Get regulatory advice first: publicly promoting unapproved drugs or research peptides can breach Philippine FDA rules.
+
+Cancelling an order returns its stock. Unpaid orders keep stock reserved until you cancel them.
+
+## Payments
+
+No live provider is integrated. To add one:
+
+1. Read its current documentation and prohibited-business list.
+2. Get **written** approval for your exact catalog. Do not use PayMongo: it prohibits peptides and research chemicals. Do not assume Maya, Xendit or GCash partners will accept.
+3. Implement `PaymentProvider` in `src/lib/payments/index.ts`: create the hosted payment page, and verify the webhook signature exactly as the provider documents.
+4. Test with sandbox keys, set `PAYMENT_PROVIDER` and point the provider's webhook at `/api/webhooks/<id>`.
+
+Orders are marked paid only by a signature-verified webhook with a matching amount.
+
+## Push to GitHub
+
+Create an empty private repository on github.com, then:
+
+```powershell
+git add -A
+```
+
+```powershell
+git commit -m "Build E2 Peptalk storefront"
+```
+
+```powershell
+git remote add origin https://github.com/YOUR_NAME/e2-peptalk.git
+```
+
+```powershell
+git push -u origin main
+```
+
+## Deploy on Vercel
+
+1. vercel.com → **Add New → Project** → import the repository.
+2. Add these environment variables: `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GATE_SECRET`, `AGE_THRESHOLD`.
+3. Leave `PAYMENT_PROVIDER`, `CATALOG_PREVIEW` and `ENABLE_TEST_PRODUCT` unset.
+4. Deploy. Redeploy after changing any variable.
+
+## Before launch
+
+- [ ] Lawyer review of the draft Privacy, Terms and Shipping text
+- [ ] Regulatory review of every product before permitting promotion or purchase
+- [ ] Contact email, phone and social links added
+- [ ] Admin flows and one test order checked against your real Supabase project
+- [ ] Lighthouse run on the deployed site
+
+## Known limits
+
+- The age gate is an entry control, not identity verification. Because it blocks all pages without a passed cookie, search engines see only the entry page. Changing that means letting some pages bypass the gate.
+- Rate limits are per server instance; use a shared store if abused.
+- No order emails are sent. Supabase's built-in sign-in email is heavily rate limited; add your own SMTP for production.
+- Shipping is a flat fee placeholder.
+
+## Layout
+
+```
+src/app/(store)   storefront pages        src/lib        rules, data, payments, chat
+src/app/admin     dashboard               src/components shared UI and artwork
+src/app/entry     birthday gate           supabase/      schema, policies, seed
+src/proxy.ts      gate and session check  tests/         rules, gate, database
+```
+
+Lifestyle photos are from Unsplash. Product sculptures are decorative SVG drawn in code.
